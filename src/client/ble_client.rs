@@ -474,6 +474,10 @@ impl Drop for BLEClient {
             unsafe {
                 esp_idf_sys::ble_gap_set_event_cb(self.conn_handle(), None, ptr::null_mut());
             }
+        } else if self.state.awaiting_mtu {
+            unsafe {
+                esp_idf_sys::ble_gap_conn_cancel();
+            }
         }
     }
 }

@@ -470,7 +470,8 @@ rx_time={}
                 );
             }
             esp_idf_sys::BLE_GAP_EVENT_IDENTITY_RESOLVED
-            | esp_idf_sys::BLE_GAP_EVENT_PHY_UPDATE_COMPLETE => {}
+            | esp_idf_sys::BLE_GAP_EVENT_PHY_UPDATE_COMPLETE
+            | esp_idf_sys::BLE_GAP_EVENT_LINK_ESTAB => {}
             _ => {
                 ::log::warn!("unhandled event: {}", event.type_);
             }

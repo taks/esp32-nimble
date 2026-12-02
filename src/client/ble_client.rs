@@ -429,6 +429,7 @@ impl BLEClient {
                     }
                 }
             }
+            esp_idf_sys::BLE_GAP_EVENT_LINK_ESTAB => {}
             _ => {
                 ::log::warn!("unhandled event: {}", event.type_);
             }

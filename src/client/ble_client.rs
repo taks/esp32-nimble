@@ -109,7 +109,7 @@ impl BLEClient {
                 self.state.connect_timeout_ms as _,
                 &self.state.ble_gap_conn_params,
                 Some(Self::handle_gap_event),
-                as_void_ptr(self),
+                as_void_ptr(&mut *self.state),
             ))?;
         }
 
@@ -263,43 +263,43 @@ impl BLEClient {
         arg: *mut c_void,
     ) -> i32 {
         let event = unsafe { &*event };
-        let client = unsafe { voidp_to_ref::<Self>(arg) };
+        let state = unsafe { voidp_to_ref::<BLEClientState>(arg) };
 
         match event.type_ as _ {
             BLE_GAP_EVENT_CONNECT => {
                 let connect = unsafe { &event.__bindgen_anon_1.connect };
 
                 if connect.status == 0 {
-                    client.state.conn_handle = connect.conn_handle;
+                    state.conn_handle = connect.conn_handle;
 
                     let rc = unsafe {
                         ble_gattc_exchange_mtu(connect.conn_handle, None, core::ptr::null_mut())
                     };
 
                     if rc != 0 {
-                        client.state.awaiting_mtu = false;
-                        client.state.signal.signal(rc as _);
+                        state.awaiting_mtu = false;
+                        state.signal.signal(rc as _);
                     }
                 } else {
                     ::log::info!("connect_status {}", connect.status);
-                    client.state.conn_handle = esp_idf_sys::BLE_HS_CONN_HANDLE_NONE as _;
-                    client.state.awaiting_mtu = false;
-                    client.state.signal.signal(connect.status as _);
+                    state.conn_handle = esp_idf_sys::BLE_HS_CONN_HANDLE_NONE as _;
+                    state.awaiting_mtu = false;
+                    state.signal.signal(connect.status as _);
                 }
             }
             BLE_GAP_EVENT_DISCONNECT => {
                 let disconnect = unsafe { &event.__bindgen_anon_1.disconnect };
-                if client.state.conn_handle != disconnect.conn.conn_handle
-                    && client.state.address != BLEAddress::from(disconnect.conn.peer_ota_addr)
-                    && client.state.address != BLEAddress::from(disconnect.conn.peer_id_addr)
+                if state.conn_handle != disconnect.conn.conn_handle
+                    && state.address != BLEAddress::from(disconnect.conn.peer_ota_addr)
+                    && state.address != BLEAddress::from(disconnect.conn.peer_id_addr)
                 {
                     return 0;
                 }
-                client.state.conn_handle = esp_idf_sys::BLE_HS_CONN_HANDLE_NONE as _;
+                state.conn_handle = esp_idf_sys::BLE_HS_CONN_HANDLE_NONE as _;
                 // The link went down before the MTU exchange finished: no MTU
                 // event will come, so `connect` would wait forever.
-                if core::mem::take(&mut client.state.awaiting_mtu) {
-                    client.state.signal.signal(disconnect.reason as _);
+                if core::mem::take(&mut state.awaiting_mtu) {
+                    state.signal.signal(disconnect.reason as _);
                 }
 
                 ::log::info!(
@@ -307,13 +307,13 @@ impl BLEClient {
                     BLEError::convert(disconnect.reason as _)
                 );
 
-                if let Some(callback) = &client.state.on_disconnect {
+                if let Some(callback) = &state.on_disconnect {
                     callback(disconnect.reason);
                 }
             }
             BLE_GAP_EVENT_ENC_CHANGE => {
                 let enc_change = unsafe { &event.__bindgen_anon_1.enc_change };
-                if client.state.conn_handle != enc_change.conn_handle {
+                if state.conn_handle != enc_change.conn_handle {
                     return 0;
                 }
 
@@ -324,11 +324,11 @@ impl BLEClient {
                     unsafe { esp_idf_sys::ble_store_util_delete_peer(&desc.0.peer_id_addr) };
                 }
 
-                client.state.signal.signal(enc_change.status as _);
+                state.signal.signal(enc_change.status as _);
             }
             BLE_GAP_EVENT_MTU => {
                 let mtu = unsafe { &event.__bindgen_anon_1.mtu };
-                if client.state.conn_handle != mtu.conn_handle {
+                if state.conn_handle != mtu.conn_handle {
                     return 0;
                 }
                 ::log::info!(
@@ -336,17 +336,17 @@ impl BLEClient {
                     mtu.conn_handle,
                     mtu.value
                 );
-                if core::mem::take(&mut client.state.awaiting_mtu) {
-                    client.state.signal.signal(0);
+                if core::mem::take(&mut state.awaiting_mtu) {
+                    state.signal.signal(0);
                 }
             }
             BLE_GAP_EVENT_NOTIFY_RX => {
                 let notify_rx = unsafe { &event.__bindgen_anon_1.notify_rx };
-                if client.state.conn_handle != notify_rx.conn_handle {
+                if state.conn_handle != notify_rx.conn_handle {
                     return 0;
                 }
 
-                if let Some(services) = &mut client.state.services {
+                if let Some(services) = &mut state.services {
                     for service in services {
                         if service.state.end_handle < notify_rx.attr_handle {
                             continue;
@@ -367,7 +367,7 @@ impl BLEClient {
             }
             BLE_GAP_EVENT_CONN_UPDATE_REQ | BLE_GAP_EVENT_L2CAP_UPDATE_REQ => {
                 let conn_update_req = unsafe { &event.__bindgen_anon_1.conn_update_req };
-                if client.state.conn_handle != conn_update_req.conn_handle {
+                if state.conn_handle != conn_update_req.conn_handle {
                     return 0;
                 }
                 unsafe {
@@ -383,7 +383,7 @@ impl BLEClient {
             }
             BLE_GAP_EVENT_PASSKEY_ACTION => {
                 let passkey = unsafe { &event.__bindgen_anon_1.passkey };
-                if client.state.conn_handle != passkey.conn_handle {
+                if state.conn_handle != passkey.conn_handle {
                     return 0;
                 }
                 let mut pkey = esp_idf_sys::ble_sm_io {
@@ -399,7 +399,7 @@ impl BLEClient {
                         ::log::debug!("BLE_SM_IOACT_DISP; ble_sm_inject_io result: {rc}");
                     }
                     esp_idf_sys::BLE_SM_IOACT_NUMCMP => {
-                        if let Some(callback) = &client.state.on_confirm_pin {
+                        if let Some(callback) = &state.on_confirm_pin {
                             pkey.__bindgen_anon_1.numcmp_accept =
                                 callback(passkey.params.numcmp) as _;
                         } else {
@@ -411,7 +411,7 @@ impl BLEClient {
                         ::log::debug!("BLE_SM_IOACT_NUMCMP; ble_sm_inject_io result: {rc}");
                     }
                     esp_idf_sys::BLE_SM_IOACT_INPUT => {
-                        if let Some(callback) = &client.state.on_passkey_request {
+                        if let Some(callback) = &state.on_passkey_request {
                             pkey.__bindgen_anon_1.passkey = callback();
                         } else {
                             ::log::warn!("on_passkey_request is not setted");

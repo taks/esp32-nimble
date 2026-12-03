@@ -26,6 +26,7 @@ use esp_idf_svc::sys;
 pub struct BLEScan {
     scan_params: sys::ble_gap_disc_params,
     signal: Signal<()>,
+    is_scanning: bool,
 }
 
 type CbArgType<'a> = (
@@ -43,6 +44,7 @@ impl BLEScan {
                 ..Default::default()
             },
             signal: Signal::new(),
+            is_scanning: false,
         };
         ret.limited(false);
         ret.filter_duplicates(true);
@@ -111,6 +113,7 @@ impl BLEScan {
                 }
             };
 
+        self.is_scanning = true;
         let cb_arg: CbArgType = (self, &mut on_result);
 
         #[cfg(esp_idf_bt_nimble_ext_adv)]
@@ -149,6 +152,7 @@ impl BLEScan {
         }
 
         cb_arg.0.signal.wait().await;
+        self.is_scanning = false;
 
         Ok(result)
     }
@@ -188,5 +192,15 @@ impl BLEScan {
             _ => {}
         }
         0
+    }
+}
+
+impl Drop for BLEScan {
+    fn drop(&mut self) {
+        if self.is_scanning {
+            unsafe {
+                sys::ble_gap_disc_cancel();
+            }
+        }
     }
 }

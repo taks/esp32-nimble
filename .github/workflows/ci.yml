@@ -26,7 +26,7 @@ jobs:
             idf-version: v5.3.6
             ble5-example: true
           - target: riscv32imc-esp-espidf
-            idf-version: v5.4.4
+            idf-version: v5.4.5
           - target: riscv32imc-esp-espidf
             idf-version: v5.5.5
           - target: riscv32imac-esp-espidf
@@ -36,7 +36,7 @@ jobs:
             idf-version: v5.3.6
             ble-example: true
           - target: xtensa-esp32-espidf
-            idf-version: v5.4.4
+            idf-version: v5.4.5
           - target: xtensa-esp32-espidf
             idf-version: v5.5.5
           - target: xtensa-esp32-espidf

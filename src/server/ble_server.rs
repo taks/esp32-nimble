@@ -1,7 +1,7 @@
 use crate::{
     BLECharacteristic, BLEConnDesc, BLEDevice, BLEError, BLEService, NimbleProperties, NotifyTx,
     ble,
-    utilities::{BleUuid, ble_gap_conn_find, mutex::Mutex},
+    utilities::{BleUuid, ble_gap_conn_find, extend_lifetime_mut, mutex::Mutex},
 };
 use alloc::{boxed::Box, sync::Arc, vec::Vec};
 use core::{cell::UnsafeCell, ffi::c_void};
@@ -15,8 +15,7 @@ pub struct BLEServer {
     pub(crate) started: bool,
     advertise_on_disconnect: bool,
     services: Vec<Arc<Mutex<BLEService>>>,
-    /// Characteristics that notify or indicate, with their value handles.
-    notify_characteristic: Vec<(u16, Arc<Mutex<BLECharacteristic>>)>,
+    notify_characteristic: Vec<&'static mut BLECharacteristic>,
     connections: heapless::Vec<u16, MAX_CONNECTIONS>,
     indicate_wait: [u16; MAX_CONNECTIONS],
 
@@ -134,14 +133,14 @@ impl BLEServer {
                     &mut svc.handle
                 ))?;
 
-                for chr_arc in &svc.characteristics {
-                    let chr = chr_arc.lock();
+                for chr in &svc.characteristics {
+                    let mut chr = chr.lock();
                     if chr
                         .properties
                         .intersects(NimbleProperties::INDICATE | NimbleProperties::NOTIFY)
                     {
-                        self.notify_characteristic
-                            .push((chr.handle, chr_arc.clone()));
+                        let chr = &mut *chr;
+                        self.notify_characteristic.push(extend_lifetime_mut(chr));
                     }
                 }
             }
@@ -299,18 +298,16 @@ impl BLEServer {
             }
             esp_idf_sys::BLE_GAP_EVENT_SUBSCRIBE => {
                 let subscribe = unsafe { &event.__bindgen_anon_1.subscribe };
-                if let Some((_, chr)) = server
+                if let Some(chr) = server
                     .notify_characteristic
-                    .iter()
-                    .find(|x| x.0 == subscribe.attr_handle)
+                    .iter_mut()
+                    .find(|x| x.handle == subscribe.attr_handle)
                 {
-                    let needs_encryption = chr.lock().properties.intersects(
+                    if chr.properties.intersects(
                         NimbleProperties::READ_AUTHEN
                             | NimbleProperties::READ_AUTHOR
                             | NimbleProperties::READ_ENC,
-                    );
-                    if needs_encryption
-                        && let Ok(desc) = ble_gap_conn_find(subscribe.conn_handle)
+                    ) && let Ok(desc) = ble_gap_conn_find(subscribe.conn_handle)
                         && !desc.encrypted()
                     {
                         let rc = unsafe {
@@ -321,9 +318,7 @@ impl BLEServer {
                         }
                     }
 
-                    // `notify_with` and `notify` read `subscribed_list` on other
-                    // tasks under this lock, so change it only while holding it.
-                    chr.lock().subscribe(subscribe);
+                    chr.subscribe(subscribe);
                 }
             }
             esp_idf_sys::BLE_GAP_EVENT_MTU => {
@@ -336,18 +331,11 @@ impl BLEServer {
             }
             esp_idf_sys::BLE_GAP_EVENT_NOTIFY_TX => {
                 let notify_tx = unsafe { &event.__bindgen_anon_1.notify_tx };
-                if let Some((_, chr)) = server
+                if let Some(chr) = server
                     .notify_characteristic
-                    .iter()
-                    .find(|x| x.0 == notify_tx.attr_handle)
+                    .iter_mut()
+                    .find(|x| x.handle == notify_tx.attr_handle)
                 {
-                    // Not locked: NimBLE reports every notification and
-                    // indication attempt from inside
-                    // `ble_gatts_notify_custom` / `ble_gatts_indicate_custom`
-                    // (`ble_gattc.c`, `ble_gap_notify_tx_event`), on the task
-                    // that called `notify_with` or `notify` while holding this
-                    // characteristic's lock, which is not recursive.
-                    let chr = unsafe { chr.raw_mut() };
                     if notify_tx.indication() > 0 {
                         if notify_tx.status == 0 {
                             return 0;

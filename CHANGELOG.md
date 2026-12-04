@@ -1,3 +1,14 @@
+## [0.14.0] - 2026-12-04
+- Added channel_map setting for BLEAdvertising ([#208](https://github.com/taks/esp32-nimble/pull/208))
+- BLEClient: complete connect() on its own MTU exchange only ([#210](https://github.com/taks/esp32-nimble/pull/210))
+- Change the return value of `get_power` to `Option` type ([#216](https://github.com/taks/esp32-nimble/pull/216))
+- Added peer address comparison on the disconnect event ([#215](https://github.com/taks/esp32-nimble/pull/215))
+- Update esp-idf-svc version to 0.54 ([#217](https://github.com/taks/esp32-nimble/pull/217))
+- fix: use-after-free from safe code when a client or scan is dropped early ([#218](https://github.com/taks/esp32-nimble/pull/218))
+- Add `BLEScan::phy` to choose the PHYs to scan ([#209](https://github.com/taks/esp32-nimble/pull/209))
+- Fix notify MTU underflow on disconnect ([#205](https://github.com/taks/esp32-nimble/pull/205))
+- Add callback for unhandled GAP events ([#206](https://github.com/taks/esp32-nimble/pull/206))
+
 ## [0.13.0] - 2026-09-18
 - Support for multiple L2cap connections ([#198](https://github.com/taks/esp32-nimble/pull/198))
 - Fix set_indicate_wait: actually reserve the in-flight slot ([#200](https://github.com/taks/esp32-nimble/pull/200))

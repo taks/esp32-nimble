@@ -15,59 +15,33 @@ use crate::{
     },
 };
 
-cfg_if::cfg_if! {
-  if #[cfg(any(
-    all(
-      esp_idf_version_major = "5",
-      esp_idf_version_minor = "2",
-      not(any(esp_idf_version_patch = "0", esp_idf_version_patch = "1", esp_idf_version_patch="2"))),
-    all(
-      esp_idf_version_major = "5",
-      esp_idf_version_minor = "3",
-      not(any(esp_idf_version_patch = "0", esp_idf_version_patch = "1"))),
-    all(
-      esp_idf_version_major = "5",
-      esp_idf_version_minor = "4"),
-    all(
-      esp_idf_version_major = "5",
-      esp_idf_version_minor = "5"),
-    esp_idf_version_major = "6",
-  ))] {
-    type NotifyTxType = sys::ble_gap_event__bindgen_ty_1__bindgen_ty_12;
-    type Subscribe = sys::ble_gap_event__bindgen_ty_1__bindgen_ty_13;
-  } else {
-    type NotifyTxType = sys::ble_gap_event__bindgen_ty_1__bindgen_ty_11;
-    type Subscribe = sys::ble_gap_event__bindgen_ty_1__bindgen_ty_12;
-  }
+cfg_select! {
+    esp_idf_version_at_least_5_3_2 => {
+        type NotifyTxType = sys::ble_gap_event__bindgen_ty_1__bindgen_ty_12;
+        type Subscribe = sys::ble_gap_event__bindgen_ty_1__bindgen_ty_13;
+    }
+    _ => {
+        type NotifyTxType = sys::ble_gap_event__bindgen_ty_1__bindgen_ty_11;
+        type Subscribe = sys::ble_gap_event__bindgen_ty_1__bindgen_ty_12;
+    }
 }
 
 const NULL_HANDLE: u16 = 0xFFFF;
 
-cfg_if::cfg_if! {
-  if #[cfg(any(
-    all(
-      esp_idf_version_major = "5",
-      esp_idf_version_minor = "3",
-      not(any(
-        esp_idf_version_patch = "0",
-        esp_idf_version_patch = "1",
-        esp_idf_version_patch = "2",
-        esp_idf_version_patch = "3",
-        esp_idf_version_patch = "4"))),
-    all(
-      esp_idf_version_major = "5",
-      esp_idf_version_minor = "4",
-      not(any(esp_idf_version_patch = "0", esp_idf_version_patch = "1"))),
-    all(
-      esp_idf_version_major = "5",
-      esp_idf_version_minor = "5",
-    ),
-    esp_idf_version_major = "6",
-  ))] {
-    type NimblePropertiesType = u32;
-  } else {
-    type NimblePropertiesType = u16;
-  }
+cfg_select! {
+    any(
+        all(
+            esp_idf_version_major = "5",
+            esp_idf_version_minor = "3",
+            not(any(esp_idf_version_patch = "0", esp_idf_version_patch = "1"))
+        ),
+        esp_idf_version_at_least_5_4_2
+    ) => {
+        type NimblePropertiesType = u32;
+    }
+    _ => {
+        type NimblePropertiesType = u16;
+    }
 }
 
 bitflags! {

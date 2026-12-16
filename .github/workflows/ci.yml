@@ -41,6 +41,8 @@ jobs:
             idf-version: v5.5.5
           - target: xtensa-esp32-espidf
             idf-version: v6.0.3
+          - target: xtensa-esp32-espidf
+            idf-version: v6.1.1
     env:
       ESP_IDF_VERSION: ${{ matrix.idf-version }}
       # The clang toolchain of ESP-IDF v5.1 - v5.3 needs `libxml2.so.2`, which Ubuntu 26.04 does not have
